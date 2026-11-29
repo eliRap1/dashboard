@@ -6,12 +6,13 @@ import { reloadAllCronWatchers } from "@/lib/scheduler/cron";
 import { startEventRouter } from "@/lib/scheduler/events";
 import { bus } from "@/lib/bus";
 import { recomputeProjectHealth, recomputeSessionHealth } from "@/lib/health/recompute";
-import { debounce } from "@/lib/watcher/debounce";
 import { summarizeSession } from "@/lib/ai/summarize";
 
 declare global {
   // eslint-disable-next-line no-var
   var __dashboardBooted: boolean | undefined;
+  // eslint-disable-next-line no-var
+  var __dashboardBootPromise: Promise<void> | undefined;
 }
 
 const MIN_MSGS_FOR_SUMMARY = 5;
@@ -30,26 +31,47 @@ async function maybeAutoSummarize(sessionId: string) {
   finally { summarizing.delete(sessionId); }
 }
 
-export async function ensureBoot(): Promise<void> {
-  if (globalThis.__dashboardBooted) return;
-  globalThis.__dashboardBooted = true;
+// Per-session debounce: each session ID gets its own timer so bursts across
+// different sessions don't clobber each other (a shared debounce would fire
+// only for the last session ID seen in the window).
+const recomputeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+function scheduleRecompute(sid: string) {
+  const existing = recomputeTimers.get(sid);
+  if (existing) clearTimeout(existing);
+  recomputeTimers.set(sid, setTimeout(() => {
+    recomputeTimers.delete(sid);
+    try {
+      recomputeSessionHealth(sid);
+      const row = getDb().prepare("SELECT project_id FROM sessions WHERE id=?").get(sid) as any;
+      if (row) recomputeProjectHealth(row.project_id);
+    } catch { /* ignore */ }
+  }, 5000));
+}
+
+const summarizeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+function scheduleAutoSummarize(sid: string) {
+  const existing = summarizeTimers.get(sid);
+  if (existing) clearTimeout(existing);
+  summarizeTimers.set(sid, setTimeout(() => {
+    summarizeTimers.delete(sid);
+    maybeAutoSummarize(sid).catch(() => {});
+  }, 30_000));
+}
+
+async function doBoot(): Promise<void> {
   getDb();
   await scanAll();
   startLivePolling(2000);
   await startFsWatcher();
   startEventRouter();
   reloadAllCronWatchers();
+  bus.on("session:msg", (d: any) => { scheduleRecompute(d.sessionId); scheduleAutoSummarize(d.sessionId); });
+  bus.on("session:new", (d: any) => { scheduleRecompute(d.sessionId); scheduleAutoSummarize(d.sessionId); });
+}
 
-  const recomputeForSession = debounce((sid: string) => {
-    try {
-      recomputeSessionHealth(sid);
-      const row = getDb().prepare("SELECT project_id FROM sessions WHERE id=?").get(sid) as any;
-      if (row) recomputeProjectHealth(row.project_id);
-    } catch { /* ignore */ }
-  }, 5000);
-
-  const autoSummarize = debounce((sid: string) => { maybeAutoSummarize(sid).catch(() => {}); }, 30_000);
-
-  bus.on("session:msg", (d: any) => { recomputeForSession(d.sessionId); autoSummarize(d.sessionId); });
-  bus.on("session:new", (d: any) => { recomputeForSession(d.sessionId); autoSummarize(d.sessionId); });
+export async function ensureBoot(): Promise<void> {
+  if (!globalThis.__dashboardBootPromise) {
+    globalThis.__dashboardBootPromise = doBoot();
+  }
+  return globalThis.__dashboardBootPromise;
 }
