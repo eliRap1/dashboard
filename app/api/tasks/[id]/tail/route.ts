@@ -20,6 +20,8 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   try { cfg = JSON.parse(t.config); } catch { /* empty */ }
   const file: string = cfg.file_path;
   if (!file) return NextResponse.json({ error: "config.file_path missing" }, { status: 400 });
+  // TODO(audit): validate file is under a user-controlled root (e.g. claudeHome()) to prevent
+  // an attacker who can write to the DB from tailing arbitrary files via this SSE endpoint.
 
   const enc = new TextEncoder();
   let offset = 0;
