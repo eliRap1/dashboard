@@ -38,7 +38,9 @@ export function openTerminal(o: OpenOpts): { platform: string; ok: boolean; erro
       return { platform: "win32", ok: true };
     }
     if (process.platform === "darwin") {
-      const script = `tell application "Terminal" to do script "cd ${cwd.replace(/"/g, '\\"')} && ${command}"`;
+      const escapedCwd = cwd.replace(/"/g, '\\"');
+      const escapedCmd = command.replace(/"/g, '\\"');
+      const script = `tell application "Terminal" to do script "cd ${escapedCwd} && ${escapedCmd}"`;
       const child = spawn("osascript", ["-e", script], { detached: true, stdio: "ignore" });
       child.unref();
       return { platform: "darwin", ok: true };
