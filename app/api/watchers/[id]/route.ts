@@ -18,8 +18,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const body = await req.json();
   const cols = ["name","prompt","trigger_kind","trigger_value","enabled","notify_webhook"].filter(c => c in body);
   if (cols.length === 0) return NextResponse.json({ error: "no fields" }, { status: 400 });
+  if (!getDb().prepare("SELECT id FROM watchers WHERE id=?").get(params.id)) {
+    return NextResponse.json({ error: "not found" }, { status: 404 });
+  }
   const sql = `UPDATE watchers SET ${cols.map(c => `${c}=?`).join(",")} WHERE id=?`;
-  getDb().prepare(sql).run(...cols.map(c => body[c]), params.id);
+  getDb().prepare(sql).run(...cols.map(c => (typeof body[c] === "boolean" ? (body[c] ? 1 : 0) : body[c])), params.id);
   const w = getDb().prepare("SELECT * FROM watchers WHERE id=?").get(params.id) as any;
   registerCronWatcher(w);
   return NextResponse.json({ ...w });
