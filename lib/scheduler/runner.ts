@@ -45,6 +45,7 @@ Reply ONLY with JSON: {"status":"ok"|"alert","message":"<1 sentence>","recommend
       const m = r.stdout.match(/\{[\s\S]*\}\s*$/);
       parsed = JSON.parse(m ? m[0] : r.stdout);
     } catch { parsed = { status: "error", message: "could not parse claude JSON" }; }
+    if (parsed === null || typeof parsed !== "object") parsed = { status: "error", message: "unexpected claude JSON" };
     if (r.timedOut) parsed = { status: "error", message: "timeout" };
     if (r.exitCode !== 0 && !r.timedOut && !parsed.status) parsed = { status: "error", message: r.stderr.slice(-200) || "non-zero exit" };
     const status: "ok" | "alert" | "error" =
