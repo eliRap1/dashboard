@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { encodeCwdToProjectsDir, projectsDir, sessionsDir, claudeHome } from "@/lib/paths";
+import path from "node:path";
+import { assertUnderClaudeHome, encodeCwdToProjectsDir, projectsDir, sessionsDir, claudeHome } from "@/lib/paths";
 
 describe("paths", () => {
   it("claudeHome resolves under user home", () => {
@@ -10,6 +11,12 @@ describe("paths", () => {
   });
   it("sessionsDir under claudeHome", () => {
     expect(sessionsDir()).toMatch(/[\\/]\.claude[\\/]sessions$/);
+  });
+  it("assertUnderClaudeHome rejects sibling dirs sharing the prefix", () => {
+    const home = claudeHome();
+    expect(() => assertUnderClaudeHome(path.join(home, "projects"))).not.toThrow();
+    expect(() => assertUnderClaudeHome(home)).not.toThrow();
+    expect(() => assertUnderClaudeHome(home + "-evil")).toThrow();
   });
   it("encodes Windows cwd D:\\dashboard to D--dashboard", () => {
     expect(encodeCwdToProjectsDir("D:\\dashboard")).toBe("D--dashboard");
