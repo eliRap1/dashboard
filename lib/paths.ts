@@ -21,8 +21,8 @@ export function encodeCwdToProjectsDir(cwd: string): string {
 
 export function assertUnderClaudeHome(p: string): void {
   const root = claudeHome();
-  const resolved = path.resolve(p);
-  if (!resolved.startsWith(path.resolve(root))) {
+  const rel = path.relative(path.resolve(root), path.resolve(p));
+  if (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) {
     throw new Error(`path is outside claude home`);
   }
 }

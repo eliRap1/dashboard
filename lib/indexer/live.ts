@@ -15,7 +15,7 @@ export async function syncLiveOnce(): Promise<void> {
   const seen = new Set<number>();
   const upsert = db.prepare(`
     INSERT INTO live_sessions(pid, session_id, cwd, status, updated_at) VALUES (?,?,?,?,?)
-    ON CONFLICT(pid) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at
+    ON CONFLICT(pid) DO UPDATE SET session_id=excluded.session_id, cwd=excluded.cwd, status=excluded.status, updated_at=excluded.updated_at
   `);
   for (const f of entries) {
     try {
