@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encodeCwdToProjectsDir, projectsDir, sessionsDir, claudeHome } from "@/lib/paths";
+import { encodeCwdToProjectsDir, projectsDir, sessionsDir, claudeHome, assertUnderClaudeHome } from "@/lib/paths";
 
 describe("paths", () => {
   it("claudeHome resolves under user home", () => {
@@ -16,5 +16,12 @@ describe("paths", () => {
   });
   it("encodes posix cwd /Users/eli/foo bar to dash form", () => {
     expect(encodeCwdToProjectsDir("/Users/eli/foo bar")).toBe("-Users-eli-foo-bar");
+  });
+  it("assertUnderClaudeHome rejects sibling dirs sharing the prefix", () => {
+    const home = claudeHome();
+    expect(() => assertUnderClaudeHome(home + "/projects")).not.toThrow();
+    expect(() => assertUnderClaudeHome(home)).not.toThrow();
+    expect(() => assertUnderClaudeHome(home + "-evil/projects")).toThrow();
+    expect(() => assertUnderClaudeHome(home + "/../x")).toThrow();
   });
 });
